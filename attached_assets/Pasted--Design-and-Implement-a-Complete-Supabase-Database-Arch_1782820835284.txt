@@ -1,0 +1,397 @@
+# Design and Implement a Complete Supabase Database Architecture for Paper2Test
+
+After reviewing the current application (Home Page, Hamburger Navigation, Previous Year Papers, and Admin Panel), redesign the Supabase database so that it supports the entire workflow in a scalable and well-organized manner.
+
+## Overall Objective
+
+The database should be designed so that every uploaded paper belongs to a specific:
+
+* Exam
+* Year
+* Subject / Branch (if applicable)
+* Paper
+
+Nothing should be stored as a flat list.
+
+Papers must always be categorized correctly so that users only see papers belonging to the exam and year they selected.
+
+---
+
+# Automatic Database Creation
+
+Before performing any operation, check whether the required database resources exist.
+
+If anything is missing, automatically create it.
+
+This includes:
+
+* Tables
+* Columns
+* Foreign Keys
+* Indexes
+* Constraints
+* RLS Policies
+* Storage Buckets
+* Storage Policies
+* Database Functions
+* Triggers
+* Views
+
+The application should be able to run on a completely fresh Supabase project without requiring manual database setup.
+
+---
+
+# Database Structure
+
+Create a normalized relational database.
+
+## 1. Exams Table
+
+Contains all supported exams.
+
+Example:
+
+* NEET
+* JEE
+* CUET
+* CAT
+* NDA
+* CLAT
+* UG
+* CA
+* GATE
+* PGCET
+
+Fields:
+
+* id
+* name
+* slug
+* icon
+* description
+* created_at
+
+---
+
+## 2. Subjects / Branches Table
+
+Each subject belongs to an exam.
+
+Examples:
+
+PGCET
+
+* Computer Science
+* Information Science
+* Mechanical
+* Civil
+* Electronics
+
+JEE
+
+* Physics
+* Chemistry
+* Mathematics
+
+NEET
+
+* Biology
+* Physics
+* Chemistry
+
+Fields:
+
+* id
+* exam_id
+* name
+* slug
+* created_at
+
+---
+
+## 3. Papers Table
+
+Each uploaded paper belongs to exactly one Exam and one Subject.
+
+Store:
+
+* id
+* exam_id
+* subject_id (nullable)
+* title
+* slug
+* year
+* stage
+* shift
+* paper_code
+* duration
+* description
+* answer_key_available
+* pdf_url
+* pdf_storage_path
+* pdf_file_name
+* total_questions
+* extraction_status
+* published
+* created_by
+* created_at
+* updated_at
+
+---
+
+## 4. Questions Table
+
+Each question belongs to one paper.
+
+Store:
+
+* id
+* paper_id
+* question_number
+* question_text
+* option_a
+* option_b
+* option_c
+* option_d
+* option_e (optional)
+* correct_option
+* explanation
+* marks
+* negative_marks
+* source
+
+Questions should be stored in structured format, regardless of whether they were:
+
+* Automatically extracted from PDF
+* Added manually by the admin
+
+Both methods should produce the exact same database structure.
+
+---
+
+## 5. User Attempts
+
+Store:
+
+* id
+* user_id
+* paper_id
+* score
+* percentage
+* total_questions
+* correct_answers
+* wrong_answers
+* unanswered
+* started_at
+* submitted_at
+
+---
+
+## 6. User Answers
+
+Store every selected answer.
+
+Fields:
+
+* attempt_id
+* question_id
+* selected_option
+* is_correct
+
+---
+
+# PDF Upload Workflow
+
+When the admin clicks **Publish**:
+
+1. Upload the PDF to Supabase Storage.
+2. Store the PDF URL and metadata in the Papers table.
+3. Save all paper details.
+4. Automatically start question extraction.
+5. Store every extracted question in the Questions table.
+6. Update the paper with:
+
+   * Total Questions
+   * Extraction Status
+7. Never require the admin to press an "Extract Questions" button.
+
+---
+
+# Manual Questions
+
+If the admin manually adds questions instead of uploading a PDF:
+
+* Save those questions into the same Questions table.
+* Do not create a separate structure for manual questions.
+* The frontend should not need to know whether questions were extracted or entered manually.
+
+---
+
+# Home Page Integration
+
+The Home Page now contains a hamburger menu.
+
+Example:
+
+```text
+☰
+ ├── NEET
+ │      └── Previous Year Question Papers
+ │
+ ├── JEE
+ │      └── Previous Year Question Papers
+ │
+ ├── CUET
+ │      └── Previous Year Question Papers
+ │
+ ├── CAT
+ │      └── Previous Year Question Papers
+ │
+ ├── NDA
+ │      └── Previous Year Question Papers
+ │
+ ├── CLAT
+ │      └── Previous Year Question Papers
+ │
+ ├── UG
+ │      └── Previous Year Question Papers
+ │
+ ├── CA
+ │      └── Previous Year Question Papers
+ │
+ ├── GATE
+ │      └── Previous Year Question Papers
+ │
+ └── PGCET
+        └── Previous Year Question Papers
+```
+
+---
+
+# Paper Listing
+
+When the user clicks:
+
+PGCET
+
+↓
+
+Previous Year Question Papers
+
+The application should query Supabase and return **only** PGCET papers.
+
+Then organize them by year.
+
+Example:
+
+PGCET
+
+2025
+
+* Computer Science
+* Information Science
+* Mechanical
+
+2024
+
+* Computer Science
+* Mechanical
+
+2023
+
+...
+
+Each paper card should display:
+
+* Paper Title
+* Subject
+* Year
+* Duration
+* Number of Questions
+* Download PDF
+* Take Test
+
+No papers from any other exam should appear.
+
+---
+
+# Download PDF
+
+When the user clicks Download PDF:
+
+* Download only that paper's PDF from Supabase Storage.
+
+---
+
+# Take Test
+
+When the user clicks Take Test:
+
+Fetch questions using:
+
+Paper ID
+
+Never search using title.
+
+Never parse the PDF again.
+
+Simply retrieve:
+
+Questions WHERE paper_id = selected paper
+
+Display the stored digital questions.
+
+---
+
+# Data Isolation
+
+This is extremely important.
+
+Every paper must remain isolated.
+
+For example:
+
+NEET papers must never appear under JEE.
+
+PGCET papers must never appear under CAT.
+
+CUET papers must never appear under GATE.
+
+Questions belonging to one paper must never appear in another paper.
+
+Every query should use the appropriate foreign keys to ensure data integrity.
+
+---
+
+# Performance Requirements
+
+Optimize the database using:
+
+* Proper indexes
+* Foreign keys
+* Cascading deletes where appropriate
+* Bulk inserts for question extraction
+* Efficient joins
+* Optimized SQL queries
+* Pagination for large paper collections
+
+The application should remain fast even with:
+
+* 100+ exams
+* 20,000+ papers
+* Millions of questions
+
+---
+
+# Final Goal
+
+The entire system should function as a well-structured digital library of previous year question papers, where:
+
+* Admin uploads a paper once.
+* PDF is stored in Supabase Storage.
+* Metadata is stored in relational tables.
+* Questions are automatically extracted and stored in a structured format.
+* Users browse papers by **Exam → Previous Year Papers → Year**.
+* Clicking **Download PDF** downloads the original PDF.
+* Clicking **Take Test** instantly loads the already extracted questions from Supabase.
+* No PDFs, questions, or exam categories should ever be mixed together. Every paper must remain properly categorized, searchable, and linked through foreign key relationships.
