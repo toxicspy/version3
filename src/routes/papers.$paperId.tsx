@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { getPaper, type Paper } from "@/lib/papers-data";
-import { SiteHeader, SiteFooter } from "@/components/site-header";
+import { PageLayout } from "@/components/page-layout";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Download, PlayCircle, FileText, CheckCircle2 } from "lucide-react";
@@ -30,23 +30,19 @@ function PaperDetail() {
   if (paper === undefined) return null;
   if (paper === null) {
     return (
-      <div className="min-h-screen flex flex-col">
-        <SiteHeader />
-        <main className="flex-1 mx-auto max-w-2xl px-6 py-24 text-center">
+      <PageLayout>
+        <div className="mx-auto max-w-2xl px-6 py-24 text-center w-full">
           <h1 className="text-3xl font-bold mb-2">Paper not found</h1>
           <p className="text-muted-foreground mb-6">This paper isn&apos;t in our library.</p>
           <Button asChild><Link to="/papers">Browse all papers</Link></Button>
-        </main>
-      </div>
+        </div>
+      </PageLayout>
     );
   }
 
-
-
   return (
-    <div className="min-h-screen flex flex-col">
-      <SiteHeader />
-      <main className="flex-1 mx-auto max-w-5xl px-6 py-12 w-full">
+    <PageLayout>
+      <div className="mx-auto max-w-5xl px-6 py-12 w-full">
         <Link to="/papers" className="text-sm text-muted-foreground hover:text-foreground">
           ← All papers
         </Link>
@@ -115,8 +111,7 @@ function PaperDetail() {
             </Button>
           </section>
         </div>
-      </main>
-      <SiteFooter />
-    </div>
+      </div>
+    </PageLayout>
   );
 }

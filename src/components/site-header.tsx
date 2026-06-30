@@ -156,7 +156,7 @@ export function SiteHeader() {
           <div className="flex items-center gap-3">
             <button
               onClick={() => setDrawerOpen(true)}
-              className="rounded-md p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+              className="md:hidden rounded-md p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
               aria-label="Open navigation menu"
             >
               <Menu className="h-5 w-5" />

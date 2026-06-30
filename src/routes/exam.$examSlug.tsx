@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { getPublishedPapers, type Paper } from "@/lib/papers-data";
 import { getExamCategory, matchExamSlug } from "@/lib/exam-config";
-import { SiteHeader, SiteFooter } from "@/components/site-header";
+import { PageLayout } from "@/components/page-layout";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useEffect, useState } from "react";
@@ -115,9 +115,8 @@ function ExamPage() {
   const Icon = examCategory?.icon;
 
   return (
-    <div className="min-h-screen flex flex-col">
-      <SiteHeader />
-      <main className="flex-1 mx-auto max-w-6xl px-4 sm:px-6 py-10 w-full">
+    <PageLayout>
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 py-10 w-full">
         <nav className="flex items-center gap-1.5 text-xs text-muted-foreground mb-8">
           <RouterLink to="/" className="hover:text-foreground transition-colors">
             Home
@@ -165,8 +164,7 @@ function ExamPage() {
             ))
           )}
         </div>
-      </main>
-      <SiteFooter />
-    </div>
+      </div>
+    </PageLayout>
   );
 }

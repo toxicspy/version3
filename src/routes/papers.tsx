@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getPublishedPapers, type Paper } from "@/lib/papers-data";
-import { SiteHeader, SiteFooter } from "@/components/site-header";
+import { PageLayout } from "@/components/page-layout";
 import { PaperCard } from "@/components/paper-card";
 import { useEffect, useState } from "react";
 
@@ -21,9 +21,8 @@ function PapersList() {
   useEffect(() => setPapers(getPublishedPapers()), []);
 
   return (
-    <div className="min-h-screen flex flex-col">
-      <SiteHeader />
-      <main className="flex-1 mx-auto max-w-6xl px-6 py-12 w-full">
+    <PageLayout>
+      <div className="mx-auto max-w-6xl px-6 py-12 w-full">
         <h1 className="text-3xl font-bold mb-2">Sample papers</h1>
         <p className="text-muted-foreground mb-8">
           Real previous-year papers, digitized into online tests with instant review.
@@ -39,8 +38,7 @@ function PapersList() {
             ))}
           </div>
         )}
-      </main>
-      <SiteFooter />
-    </div>
+      </div>
+    </PageLayout>
   );
 }

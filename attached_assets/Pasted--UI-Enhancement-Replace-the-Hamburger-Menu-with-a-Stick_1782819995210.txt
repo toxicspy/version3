@@ -1,0 +1,56 @@
+## UI Enhancement – Replace the Hamburger Menu with a Sticky Exam Navigation
+
+The current navigation requires users to repeatedly click the hamburger menu to view the list of exams. This creates unnecessary friction and is not ideal for usability.
+
+Instead, replace the expandable hamburger menu with a **sticky exam navigation panel** that is always visible while the user browses the website.
+
+### Expected Behavior
+
+* Display the list of exams permanently on the left side of the page as a **sticky sidebar**.
+* The sidebar should remain visible while the user scrolls through the website.
+* Users should **not** have to repeatedly click the hamburger menu to access the exam list.
+
+### Sidebar Structure
+
+Display all exams in a clean vertical navigation:
+
+```text
+EXAMS
+
+NEET
+JEE
+CUET
+CAT
+NDA
+CLAT
+UG
+CA
+GATE
+PGCET
+```
+
+Each exam should have an expandable submenu:
+
+```text
+PGCET
+    └── Previous Year Question Papers
+```
+
+Clicking **Previous Year Question Papers** should navigate to the dedicated page for that exam.
+
+### Responsive Design
+
+* **Desktop:** Keep the exam sidebar permanently visible and sticky on the left side of the screen.
+* **Tablet:** Collapse the sidebar into a narrower version with icons, allowing it to expand when needed.
+* **Mobile:** Use the existing hamburger menu, since a permanent sidebar would consume too much screen space.
+
+### User Experience
+
+* The sidebar should remain fixed (sticky) while scrolling.
+* The currently selected exam should be highlighted.
+* The active page should also be highlighted.
+* Include smooth hover and expand/collapse animations.
+* The sidebar itself should be independently scrollable if the list of exams grows.
+* Keep the design clean, modern, and consistent with the Paper2Test theme.
+
+The goal is to provide quick, one-click access to all exam categories without forcing users to repeatedly open and close the hamburger menu. On desktop, the exam navigation should always be visible, making browsing previous-year papers much faster and more intuitive.
