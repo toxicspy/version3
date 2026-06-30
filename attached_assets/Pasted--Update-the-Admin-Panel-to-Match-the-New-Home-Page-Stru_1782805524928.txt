@@ -1,0 +1,211 @@
+# Update the Admin Panel to Match the New Home Page Structure
+
+Since the Home Page has been redesigned to organize papers by **Exam → Previous Year Question Papers → Year**, the Admin Panel must also be updated to follow the same structure. The admin should be able to manage papers in a way that directly reflects what users see on the website.
+
+## Update the Paper Creation Form
+
+Replace the generic paper details with a more structured hierarchy.
+
+### Required Fields
+
+* Exam Category (Dropdown)
+
+  * NEET
+  * JEE
+  * CUET
+  * CAT
+  * NDA
+  * CLAT
+  * UG
+  * CA
+  * GATE
+  * PGCET
+
+* Year (e.g., 2025, 2024, 2023...)
+
+* Paper Title
+
+* Subject / Branch (where applicable)
+
+  * Example for PGCET:
+
+    * Computer Science
+    * Information Science
+    * Mechanical
+    * Civil
+    * Electronics
+    * etc.
+
+* Paper Code (Optional)
+
+* Shift (Optional)
+
+* Stage (Optional)
+
+* Duration
+
+* Description
+
+* Original PDF Upload
+
+* Question Extraction Status
+
+  * Pending
+  * Extracting
+  * Completed
+  * Failed
+
+---
+
+## Automatic Workflow
+
+When the admin clicks **Publish**:
+
+1. Upload the PDF to Supabase Storage.
+2. Save all paper metadata to Supabase.
+3. Automatically begin extracting questions in the background.
+4. Save the extracted questions into the database.
+5. Update the extraction status in real time.
+6. The admin should **not** have to click an "Extract Questions" button.
+
+---
+
+## Admin Dashboard Organization
+
+Instead of displaying papers in one long list, organize them as follows:
+
+```
+Exams
+│
+├── NEET
+│    ├── 2025
+│    ├── 2024
+│    └── 2023
+│
+├── JEE
+│    ├── 2025
+│    ├── 2024
+│    └── 2023
+│
+├── CUET
+│
+├── CAT
+│
+├── NDA
+│
+├── CLAT
+│
+├── UG
+│
+├── CA
+│
+├── GATE
+│
+└── PGCET
+     ├── 2025
+     ├── 2024
+     └── 2023
+```
+
+Clicking a year should display all papers for that exam and year.
+
+---
+
+## Paper Management
+
+Each paper card should display:
+
+* Paper Title
+* Exam Name
+* Year
+* Subject / Branch
+* Upload Date
+* Extraction Status
+* Number of Extracted Questions
+* Publish Status
+
+Each paper should have the following actions:
+
+* Edit
+* Download PDF
+* Preview Questions
+* Re-extract Questions
+* Delete
+
+---
+
+## Live Extraction Progress
+
+After uploading a PDF, show a live progress indicator such as:
+
+```
+Uploading PDF...
+✓ Upload Complete
+
+Extracting Questions...
+████████░░ 80%
+
+Processing Question 80 of 100
+
+Saving Questions...
+
+✓ Extraction Completed Successfully
+```
+
+The admin should be able to continue using the dashboard while extraction runs in the background.
+
+---
+
+## Dashboard Statistics
+
+Add summary cards at the top of the Admin Dashboard:
+
+* Total Exams
+* Total Papers
+* Total PDFs Uploaded
+* Total Questions Extracted
+* Papers Currently Processing
+* Failed Extractions
+* Total Test Attempts
+* Total Registered Users
+
+---
+
+## Search and Filters
+
+Allow the admin to quickly filter papers by:
+
+* Exam
+* Year
+* Subject / Branch
+* Extraction Status
+* Publish Status
+
+Include a search bar to search by:
+
+* Paper Title
+* Paper Code
+* Subject
+
+---
+
+## Synchronization with the Home Page
+
+The Admin Panel should always remain synchronized with the Home Page.
+
+For example:
+
+* If the admin uploads a **PGCET 2025 Computer Science** paper, it should automatically appear under:
+
+```
+PGCET
+└── Previous Year Question Papers
+     └── 2025
+          └── Computer Science
+               • Download PDF
+               • Take Test
+```
+
+No additional configuration or manual linking should be required.
+
+The Home Page should always display exactly what has been uploaded and published through the Admin Panel.

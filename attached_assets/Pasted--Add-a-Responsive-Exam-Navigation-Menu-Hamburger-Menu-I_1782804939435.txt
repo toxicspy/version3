@@ -1,0 +1,148 @@
+# Add a Responsive Exam Navigation Menu (Hamburger Menu)
+
+I want to redesign the website navigation by adding a responsive **hamburger menu** (☰) in the header. This menu should make it easy for users to browse papers by exam category.
+
+## Navigation
+
+Add a hamburger menu (☰) in the top navigation bar.
+
+When the user clicks the hamburger menu, it should open a side navigation drawer (or dropdown) containing the following exam categories:
+
+* NEET
+* JEE
+* CUET
+* CAT
+* NDA
+* CLAT
+* UG
+* CA
+* GATE
+* PGCET
+
+The menu should be fully responsive and work smoothly on desktop, tablet, and mobile devices.
+
+---
+
+# Exam Flow
+
+When the user clicks any exam (for example, **PGCET**), expand or navigate to show:
+
+* Previous Year Question Papers
+
+When the user clicks **Previous Year Question Papers**, navigate to a dedicated page for that exam.
+
+Example:
+
+```
+PGCET
+ └── Previous Year Question Papers
+```
+
+---
+
+# Previous Year Papers Page
+
+The page should list all available papers for the selected exam, organized year-wise.
+
+Example:
+
+## PGCET Previous Year Question Papers
+
+2025
+
+* PGCET Computer Science
+
+  * Download PDF
+  * Take Test
+
+* PGCET Mechanical Engineering
+
+  * Download PDF
+  * Take Test
+
+* PGCET Civil Engineering
+
+  * Download PDF
+  * Take Test
+
+2024
+
+* PGCET Computer Science
+
+  * Download PDF
+  * Take Test
+
+* PGCET Mechanical Engineering
+
+  * Download PDF
+  * Take Test
+
+* PGCET Civil Engineering
+
+  * Download PDF
+  * Take Test
+
+2023
+
+...
+
+The same structure should continue for every available year.
+
+---
+
+# Download PDF
+
+When the user clicks **Download PDF**:
+
+* Download the original PDF stored in Supabase Storage.
+* Do not perform any extraction.
+* Simply download the uploaded paper.
+
+---
+
+# Take Test
+
+When the user clicks **Take Test**:
+
+* Load the digital questions that were automatically extracted and stored in Supabase.
+* Do not extract the PDF again.
+* Display the questions in a clean exam interface.
+* Allow the user to complete the test.
+* Save the user's attempt and score.
+
+---
+
+# Same Structure for Every Exam
+
+The same navigation and page structure should be available for all exam categories:
+
+* NEET
+* JEE
+* CUET
+* CAT
+* NDA
+* CLAT
+* UG
+* CA
+* GATE
+* PGCET
+
+Each exam should have its own dedicated page showing only its previous year papers.
+
+---
+
+# UI Requirements
+
+* Use a modern hamburger menu with a smooth slide-in animation.
+* Include appropriate icons for each exam category.
+* Support nested menus (Exam → Previous Year Question Papers).
+* Group papers by year with collapsible sections (2025, 2024, 2023, etc.).
+* Display papers as clean cards with the following information:
+
+  * Paper Title
+  * Year
+  * Subject/Branch (if applicable)
+  * Download PDF button
+  * Take Test button
+* Keep the design consistent with the existing Paper2Test theme.
+* Ensure the entire interface is responsive and works seamlessly across desktop, tablet, and mobile devices.
