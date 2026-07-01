@@ -1,0 +1,1 @@
+- [Supabase integration architecture](supabase-integration.md) — clients, data-access layer, admin server-fn auth guard, DB setup flow, attempt persistence strategy

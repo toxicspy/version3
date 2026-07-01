@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { getAttempt, getPaper, scoreAttempt } from "@/lib/papers-data";
+import { getAttempt, scoreAttempt, type Attempt, type Paper } from "@/lib/papers-data";
+import { fetchPaper, fetchAttemptFromDb } from "@/lib/db";
 import { SiteHeader, SiteFooter } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
 import { useEffect, useState } from "react";
@@ -16,25 +17,39 @@ export const Route = createFileRoute("/result/$attemptId")({
 });
 
 type Filter = "all" | "wrong" | "unanswered" | "correct";
+type ResultData = { attempt: Attempt; paper: Paper; score: ReturnType<typeof scoreAttempt> };
 
 function Result() {
   const { attemptId } = Route.useParams();
   const [ready, setReady] = useState(false);
-  const [data, setData] = useState<ReturnType<typeof load> | null>(null);
+  const [data, setData] = useState<ResultData | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
 
-  function load() {
-    const attempt = getAttempt(attemptId);
-    if (!attempt) return null;
-    const paper = getPaper(attempt.paperId);
-    if (!paper) return null;
-    return { attempt, paper, score: scoreAttempt(attempt, paper) };
-  }
-
   useEffect(() => {
-    setData(load());
-    setReady(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    let alive = true;
+
+    async function load() {
+      // 1. Try localStorage first (fast, supports older attempts)
+      const storedAttempt = getAttempt(attemptId);
+      if (storedAttempt) {
+        const paper = await fetchPaper(storedAttempt.paperId);
+        if (paper && alive) {
+          setData({ attempt: storedAttempt, paper, score: scoreAttempt(storedAttempt, paper) });
+          setReady(true);
+          return;
+        }
+      }
+
+      // 2. Fall back to Supabase (for attempts made on other devices / after clearing storage)
+      const fromDb = await fetchAttemptFromDb(attemptId);
+      if (alive) {
+        setData(fromDb);
+        setReady(true);
+      }
+    }
+
+    load();
+    return () => { alive = false; };
   }, [attemptId]);
 
   if (!ready) return null;
@@ -46,7 +61,7 @@ function Result() {
         <main className="flex-1 mx-auto max-w-xl px-6 py-24 text-center">
           <h1 className="text-2xl font-bold mb-2">Attempt not found</h1>
           <p className="text-muted-foreground mb-6">
-            We couldn&apos;t find this attempt on this device. Attempts are stored locally.
+            We couldn&apos;t find this attempt. It may have expired or been taken on a different device.
           </p>
           <Button asChild><Link to="/papers">Browse papers</Link></Button>
         </main>
@@ -73,9 +88,7 @@ function Result() {
         <div className="rounded-2xl border border-border bg-card p-8 mb-8">
           <div className="text-sm text-primary font-medium uppercase tracking-wide">Result</div>
           <h1 className="text-2xl md:text-3xl font-bold mt-1 mb-2">{paper.title}</h1>
-          <p className="text-muted-foreground mb-6">
-            Review the wrong and unanswered questions below.
-          </p>
+          <p className="text-muted-foreground mb-6">Review the wrong and unanswered questions below.</p>
 
           <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
             <Stat label="Score" value={`${score.correct} / ${score.total}`} accent />
@@ -112,17 +125,13 @@ function Result() {
           ))}
         </div>
 
-        {/* Review */}
+        {/* Question review */}
         <div className="space-y-4">
           {filtered.map((q) => {
             const userAns = attempt.answers[q.number];
             const isCorrect = userAns === q.correct;
             const isUnanswered = !userAns;
-            const tone = isUnanswered
-              ? "border-amber-300"
-              : isCorrect
-                ? "border-green-300"
-                : "border-red-300";
+            const tone = isUnanswered ? "border-amber-300" : isCorrect ? "border-green-300" : "border-red-300";
             return (
               <article key={q.number} className={`rounded-xl border-2 bg-card p-6 ${tone}`}>
                 <div className="flex items-center justify-between mb-3">

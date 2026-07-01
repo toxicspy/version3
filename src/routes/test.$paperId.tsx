@@ -1,5 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { getPaper, saveAttempt, type Attempt, type Paper } from "@/lib/papers-data";
+import { saveAttempt, type Attempt, type Paper } from "@/lib/papers-data";
+import { fetchPaper, saveAttemptToDb } from "@/lib/db";
 import { Button } from "@/components/ui/button";
 import { useEffect, useMemo, useState } from "react";
 import { Clock, Flag } from "lucide-react";
@@ -25,7 +26,13 @@ type Choice = "a" | "b" | "c" | "d";
 function TestGate() {
   const { paperId } = Route.useParams();
   const [paper, setPaper] = useState<Paper | null | undefined>(undefined);
-  useEffect(() => setPaper(getPaper(paperId) ?? null), [paperId]);
+
+  useEffect(() => {
+    let alive = true;
+    fetchPaper(paperId).then((p) => { if (alive) setPaper(p); });
+    return () => { alive = false; };
+  }, [paperId]);
+
   if (paper === undefined) return null;
   if (paper === null)
     return (
@@ -44,7 +51,6 @@ function TestRunner({ paper }: { paper: Paper }) {
   const [secondsLeft, setSecondsLeft] = useState(paper.duration_min * 60);
   const [submitting, setSubmitting] = useState(false);
 
-
   const q = paper.questions[current];
 
   const submit = useMemo(
@@ -52,26 +58,20 @@ function TestRunner({ paper }: { paper: Paper }) {
       if (submitting) return;
       setSubmitting(true);
       const id = `att_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-      const attempt: Attempt = {
-        id,
-        paperId: paper.id,
-        answers,
-        submittedAt: Date.now(),
-      };
+      const attempt: Attempt = { id, paperId: paper.id, answers, submittedAt: Date.now() };
+      // 1. Save to localStorage first (synchronous, always works)
       saveAttempt(attempt);
+      // 2. Also persist to Supabase (async, non-blocking)
+      saveAttemptToDb(attempt, paper).catch(() => {});
       navigate({ to: "/result/$attemptId", params: { attemptId: id } });
     },
-    [answers, navigate, paper.id, submitting],
+    [answers, navigate, paper, submitting],
   );
 
   useEffect(() => {
     const t = setInterval(() => {
       setSecondsLeft((s) => {
-        if (s <= 1) {
-          clearInterval(t);
-          submit();
-          return 0;
-        }
+        if (s <= 1) { clearInterval(t); submit(); return 0; }
         return s - 1;
       });
     }, 1000);
@@ -140,9 +140,7 @@ function TestRunner({ paper }: { paper: Paper }) {
                   key={c}
                   onClick={() => select(c)}
                   className={`w-full text-left rounded-lg border px-4 py-3 transition-colors flex items-start gap-3 ${
-                    selected
-                      ? "border-primary bg-primary/5"
-                      : "border-border hover:bg-secondary/50"
+                    selected ? "border-primary bg-primary/5" : "border-border hover:bg-secondary/50"
                   }`}
                 >
                   <span className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
@@ -154,23 +152,14 @@ function TestRunner({ paper }: { paper: Paper }) {
             })}
           </div>
           <div className="mt-auto flex flex-wrap items-center gap-2 justify-between border-t border-border pt-4">
+            <Button variant="outline" onClick={clear} disabled={!answers[q.number]}>
+              Clear response
+            </Button>
             <div className="flex gap-2">
-              <Button variant="outline" onClick={clear} disabled={!answers[q.number]}>
-                Clear response
-              </Button>
-            </div>
-            <div className="flex gap-2">
-              <Button
-                variant="outline"
-                onClick={() => setCurrent((i) => Math.max(0, i - 1))}
-                disabled={current === 0}
-              >
+              <Button variant="outline" onClick={() => setCurrent((i) => Math.max(0, i - 1))} disabled={current === 0}>
                 Previous
               </Button>
-              <Button
-                onClick={() => setCurrent((i) => Math.min(paper.questions.length - 1, i + 1))}
-                disabled={current === paper.questions.length - 1}
-              >
+              <Button onClick={() => setCurrent((i) => Math.min(paper.questions.length - 1, i + 1))} disabled={current === paper.questions.length - 1}>
                 Next
               </Button>
             </div>
@@ -181,7 +170,7 @@ function TestRunner({ paper }: { paper: Paper }) {
         <aside className="rounded-xl border border-border bg-card p-4 h-fit lg:sticky lg:top-20">
           <div className="text-sm font-semibold mb-3">Questions</div>
           <div className="grid grid-cols-5 gap-2">
-            {paper.questions.map((qq: { number: number }, i: number) => (
+            {paper.questions.map((qq, i) => (
               <button
                 key={qq.number}
                 onClick={() => setCurrent(i)}
@@ -197,7 +186,7 @@ function TestRunner({ paper }: { paper: Paper }) {
             <Legend color="bg-green-500" label="Answered" />
             <Legend color="bg-amber-400" label="Marked" />
             <Legend color="bg-violet-500" label="Answered + marked" />
-            <Legend color="bg-secondary border border-border" label="Not visited / cleared" />
+            <Legend color="bg-secondary border border-border" label="Not visited" />
           </div>
           <Button asChild variant="ghost" className="w-full mt-4 text-xs">
             <Link to="/papers/$paperId" params={{ paperId: paper.id }}>Exit test</Link>

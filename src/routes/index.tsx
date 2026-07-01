@@ -1,5 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { getPublishedPapers, type Paper } from "@/lib/papers-data";
+import { type Paper } from "@/lib/papers-data";
+import { fetchPublishedPapers } from "@/lib/db";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { PageLayout } from "@/components/page-layout";
@@ -8,7 +9,7 @@ import { FileText, MonitorPlay, ListChecks } from "lucide-react";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/")({
-  validateSearch: (search: Record<string, unknown>) => ({
+  validateSearch: (search: Record<string, unknown>): { error?: string } => ({
     error: typeof search.error === "string" ? search.error : undefined,
   }),
   head: () => ({
@@ -33,11 +34,17 @@ function Home() {
   const { error } = Route.useSearch();
   const navigate = useNavigate();
   const [papers, setPapers] = useState<Paper[]>([]);
-  useEffect(() => setPapers(getPublishedPapers()), []);
+
+  useEffect(() => {
+    let alive = true;
+    fetchPublishedPapers().then((data) => { if (alive) setPapers(data); });
+    return () => { alive = false; };
+  }, []);
+
   useEffect(() => {
     if (error === "admin_only") {
       toast.error("Access denied — admin only area.");
-      navigate({ to: "/", search: {}, replace: true });
+      navigate({ to: "/", search: {error: undefined}, replace: true });
     }
   }, [error, navigate]);
 
@@ -78,7 +85,7 @@ function Home() {
         <h2 className="text-3xl font-bold text-center mb-12">How it works</h2>
         <div className="grid md:grid-cols-3 gap-6">
           {[
-            { n: 1, icon: FileText, t: "Open a sample paper", d: "Pick from our seeded library of real previous-year papers." },
+            { n: 1, icon: FileText, t: "Open a sample paper", d: "Pick from our library of real previous-year papers." },
             { n: 2, icon: MonitorPlay, t: "Download or take the test", d: "Read the original PDF, or attempt the paper as a digital MCQ test." },
             { n: 3, icon: ListChecks, t: "Submit and review", d: "Instantly see your score and review every wrong or unanswered question." },
           ].map(({ n, icon: Icon, t, d }) => (
@@ -96,7 +103,7 @@ function Home() {
         </div>
       </section>
 
-      {/* Sample papers showcase */}
+      {/* Sample papers */}
       <section className="mx-auto max-w-6xl px-6 py-16">
         <div className="flex items-end justify-between mb-8">
           <div>
@@ -107,11 +114,15 @@ function Home() {
             <Link to="/papers">View all →</Link>
           </Button>
         </div>
-        <div className="grid md:grid-cols-2 gap-6">
-          {papers.map((p) => (
-            <PaperCard key={p.id} paper={p} />
-          ))}
-        </div>
+        {papers.length === 0 ? (
+          <p className="text-muted-foreground text-sm">Loading papers…</p>
+        ) : (
+          <div className="grid md:grid-cols-2 gap-6">
+            {papers.map((p) => (
+              <PaperCard key={p.id} paper={p} />
+            ))}
+          </div>
+        )}
       </section>
 
       {/* Features */}
@@ -123,7 +134,7 @@ function Home() {
             ["Digital MCQ test mode", "Attempt papers in a focused, exam-style interface."],
             ["Answer review & mistake analysis", "See your selection vs. the correct answer with explanations."],
             ["Multiple paper formats", "Parser supports A./B./C./D., (1)(2)(3)(4), and more."],
-            ["Future-ready architecture", "Designed to scale to many more seeded papers."],
+            ["Scalable architecture", "Backed by Supabase — built to handle thousands of papers."],
             ["Instant scoring", "Get correct, wrong, unanswered counts and percentage."],
           ].map(([t, d]) => (
             <div key={t} className="rounded-xl border border-border bg-card p-5">

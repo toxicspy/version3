@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { getPaper, type Paper } from "@/lib/papers-data";
+import { type Paper } from "@/lib/papers-data";
+import { fetchPaper } from "@/lib/db";
 import { PageLayout } from "@/components/page-layout";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -25,7 +26,12 @@ export const Route = createFileRoute("/papers/$paperId")({
 function PaperDetail() {
   const { paperId } = Route.useParams();
   const [paper, setPaper] = useState<Paper | null | undefined>(undefined);
-  useEffect(() => setPaper(getPaper(paperId) ?? null), [paperId]);
+
+  useEffect(() => {
+    let alive = true;
+    fetchPaper(paperId).then((p) => { if (alive) setPaper(p); });
+    return () => { alive = false; };
+  }, [paperId]);
 
   if (paper === undefined) return null;
   if (paper === null) {
@@ -66,6 +72,7 @@ function PaperDetail() {
           {[
             ["Exam", paper.exam_name],
             ["Year", String(paper.year)],
+            ...(paper.subject ? [["Subject", paper.subject] as [string, string]] : []),
             ...(paper.stage ? [["Stage", paper.stage] as [string, string]] : []),
             ...(paper.shift ? [["Shift", paper.shift] as [string, string]] : []),
             ["Questions", String(paper.questions.length)],
@@ -78,7 +85,7 @@ function PaperDetail() {
           ))}
         </div>
 
-        {/* PDF + Test sections */}
+        {/* PDF + Test */}
         <div className="mt-8 grid md:grid-cols-2 gap-6">
           <section className="rounded-xl border border-border bg-card p-6">
             <div className="flex items-center gap-2 mb-2">

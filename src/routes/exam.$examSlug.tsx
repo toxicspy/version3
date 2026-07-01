@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { getPublishedPapers, type Paper } from "@/lib/papers-data";
-import { getExamCategory, matchExamSlug } from "@/lib/exam-config";
+import { type Paper } from "@/lib/papers-data";
+import { fetchPublishedPapers } from "@/lib/db";
+import { getExamCategory } from "@/lib/exam-config";
 import { PageLayout } from "@/components/page-layout";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -54,37 +55,31 @@ function ExamPaperCard({ paper }: { paper: Paper }) {
           {paper.exam_name} · {paper.year}
         </span>
         {paper.answer_key && (
-          <Badge variant="secondary" className="text-[10px] shrink-0">
-            Answer key
-          </Badge>
+          <Badge variant="secondary" className="text-[10px] shrink-0">Answer key</Badge>
         )}
       </div>
 
       <h3 className="font-semibold text-sm leading-snug mb-1">{paper.title}</h3>
 
+      {paper.subject && (
+        <p className="text-xs text-muted-foreground mb-1">{paper.subject}</p>
+      )}
+
       <div className="text-xs text-muted-foreground space-y-0.5 mb-4">
         {paper.stage && (
-          <p>
-            {paper.stage}
-            {paper.shift ? ` · ${paper.shift}` : ""}
-          </p>
+          <p>{paper.stage}{paper.shift ? ` · ${paper.shift}` : ""}</p>
         )}
-        <p>
-          {paper.questions.length} questions · {paper.duration_min} min
-        </p>
+        <p>{paper.questions.length} questions · {paper.duration_min} min</p>
       </div>
 
       <div className="mt-auto flex gap-2">
         <Button asChild variant="outline" size="sm" className="flex-1 text-xs">
           <a href={paper.pdf_url} download target="_blank" rel="noreferrer">
-            <Download className="mr-1.5 h-3.5 w-3.5" />
-            Download PDF
+            <Download className="mr-1.5 h-3.5 w-3.5" />Download PDF
           </a>
         </Button>
         <Button asChild size="sm" className="flex-1 text-xs">
-          <Link to="/test/$paperId" params={{ paperId: paper.id }}>
-            Take Test
-          </Link>
+          <Link to="/test/$paperId" params={{ paperId: paper.id }}>Take Test</Link>
         </Button>
       </div>
     </div>
@@ -95,11 +90,14 @@ function ExamPage() {
   const { examSlug } = Route.useParams();
   const examCategory = getExamCategory(examSlug);
   const [papers, setPapers] = useState<Paper[]>([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const all = getPublishedPapers();
-    const filtered = all.filter((p) => matchExamSlug(p.exam_slug, examSlug));
-    setPapers(filtered);
+    let alive = true;
+    fetchPublishedPapers(examSlug).then((data) => {
+      if (alive) { setPapers(data); setLoading(false); }
+    });
+    return () => { alive = false; };
   }, [examSlug]);
 
   const papersByYear = papers.reduce<Record<number, Paper[]>>((acc, paper) => {
@@ -118,9 +116,7 @@ function ExamPage() {
     <PageLayout>
       <div className="mx-auto max-w-6xl px-4 sm:px-6 py-10 w-full">
         <nav className="flex items-center gap-1.5 text-xs text-muted-foreground mb-8">
-          <RouterLink to="/" className="hover:text-foreground transition-colors">
-            Home
-          </RouterLink>
+          <RouterLink to="/" className="hover:text-foreground transition-colors">Home</RouterLink>
           <span>/</span>
           <span className="text-foreground font-medium">
             {examCategory?.name ?? examSlug.toUpperCase()}
@@ -129,9 +125,7 @@ function ExamPage() {
 
         <div className="flex items-center gap-4 mb-3">
           {Icon && examCategory && (
-            <span
-              className={`inline-flex h-12 w-12 items-center justify-center rounded-xl bg-muted ${examCategory.color}`}
-            >
+            <span className={`inline-flex h-12 w-12 items-center justify-center rounded-xl bg-muted ${examCategory.color}`}>
               <Icon className="h-6 w-6" />
             </span>
           )}
@@ -146,13 +140,15 @@ function ExamPage() {
         </div>
 
         <div className="mt-10">
-          {sortedYears.length === 0 ? (
+          {loading ? (
+            <p className="text-muted-foreground text-sm">Loading papers…</p>
+          ) : sortedYears.length === 0 ? (
             <div className="rounded-xl border border-dashed border-border p-16 text-center">
               <FileText className="h-10 w-10 text-muted-foreground mx-auto mb-4" />
               <h2 className="font-semibold text-lg mb-2">No papers yet</h2>
               <p className="text-muted-foreground text-sm mb-6">
                 We haven't added {examCategory?.name ?? examSlug.toUpperCase()} papers yet.
-                Check back soon — new papers are added regularly.
+                Check back soon.
               </p>
               <Button asChild variant="outline">
                 <RouterLink to="/papers">Browse all papers</RouterLink>

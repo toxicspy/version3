@@ -1,12 +1,14 @@
 import { createFileRoute, Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import {
-  getAllPapers,
-  deleteAdminPaper,
-  upsertAdminPaper,
-  loadAttempts,
-  type Paper,
-} from "@/lib/papers-data";
+  adminGetAllPapers,
+  adminDeletePaper,
+  adminUpsertPaper,
+  adminTogglePublish,
+  adminSeedDemoPapers,
+} from "@/lib/admin-db.functions";
+import { isDbReady } from "@/lib/db";
+import { type Paper } from "@/lib/papers-data";
 import { adminLogout } from "@/lib/admin-auth.functions";
 import { EXAM_CATEGORIES } from "@/lib/exam-config";
 import { SiteHeader, SiteFooter } from "@/components/site-header";
@@ -28,10 +30,14 @@ import {
   BarChart2,
   Users,
   Search,
-  Filter,
   X,
+  AlertTriangle,
+  Loader2,
+  Sparkles,
+  Database,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { toast } from "sonner";
 
 export const Route = createFileRoute("/admin/")({
   head: () => ({
@@ -100,7 +106,7 @@ function PaperRow({
           {paper.shift && <span>{paper.shift}</span>}
           <span>{paper.questions.length} questions · {paper.duration_min} min</span>
           {paper.uploaded_at && (
-            <span>Uploaded {new Date(paper.uploaded_at).toLocaleDateString()}</span>
+            <span>Added {new Date(paper.uploaded_at).toLocaleDateString()}</span>
           )}
         </div>
       </div>
@@ -165,9 +171,8 @@ function ExamTree({
   const grouped = useMemo(() => {
     const map: Record<string, Record<number, Paper[]>> = {};
     for (const cat of EXAM_CATEGORIES) {
-      const catPapers = papers.filter((p) =>
-        cat.matchSlugs.some((s) => p.exam_slug.toLowerCase().includes(s))
-      );
+      // With Supabase, exam_slug exactly matches the exam's slug in the DB
+      const catPapers = papers.filter((p) => p.exam_slug === cat.slug);
       if (catPapers.length === 0) continue;
       map[cat.slug] = {};
       for (const p of catPapers) {
@@ -175,10 +180,9 @@ function ExamTree({
         map[cat.slug][p.year].push(p);
       }
     }
+    // Papers whose exam_slug doesn't match any known category
     const otherPapers = papers.filter(
-      (p) => !EXAM_CATEGORIES.some((cat) =>
-        cat.matchSlugs.some((s) => p.exam_slug.toLowerCase().includes(s))
-      )
+      (p) => !EXAM_CATEGORIES.some((cat) => p.exam_slug === cat.slug),
     );
     if (otherPapers.length > 0) {
       map["other"] = {};
@@ -216,9 +220,7 @@ function ExamTree({
               onClick={() => setOpenExams((e) => ({ ...e, [slug]: !examOpen }))}
             >
               <Icon className={`h-4 w-4 shrink-0 ${cat?.color ?? "text-primary"}`} />
-              <span className="font-semibold flex-1">
-                {cat?.name ?? slug.toUpperCase()}
-              </span>
+              <span className="font-semibold flex-1">{cat?.name ?? slug.toUpperCase()}</span>
               <span className="text-xs text-muted-foreground mr-2">
                 {totalPapers} paper{totalPapers !== 1 ? "s" : ""}
               </span>
@@ -281,12 +283,41 @@ function AdminHome() {
   const navigate = useNavigate();
   const router = useRouter();
   const logout = useServerFn(adminLogout);
+  const getAllPapers = useServerFn(adminGetAllPapers);
+  const deletePaper = useServerFn(adminDeletePaper);
+  const upsertPaper = useServerFn(adminUpsertPaper);
+  const togglePublishFn = useServerFn(adminTogglePublish);
+  const seedDemos = useServerFn(adminSeedDemoPapers);
+
   const [papers, setPapers] = useState<Paper[]>([]);
-  const [tick, setTick] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [dbReady, setDbReady] = useState<boolean | null>(null);
+  const [seeding, setSeeding] = useState(false);
   const [search, setSearch] = useState("");
   const [filterExam, setFilterExam] = useState("");
   const [filterYear, setFilterYear] = useState("");
   const [filterStatus, setFilterStatus] = useState("");
+
+  const loadPapers = async () => {
+    setLoading(true);
+    try {
+      const data = await getAllPapers({});
+      setPapers(data);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Failed to load papers");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    isDbReady().then((ready) => {
+      setDbReady(ready);
+      if (ready) loadPapers();
+      else setLoading(false);
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const onLogout = async () => {
     await logout({});
@@ -294,30 +325,23 @@ function AdminHome() {
     navigate({ to: "/admin/login" });
   };
 
-  useEffect(() => {
-    setPapers(getAllPapers());
-  }, [tick]);
-
   const stats = useMemo(() => {
-    const allPapers = papers;
-    const totalExams = new Set(allPapers.map((p) => p.exam_slug)).size;
-    const totalQuestions = allPapers.reduce((s, p) => s + p.questions.length, 0);
-    const attempts = Object.keys(loadAttempts()).length;
+    const totalExams = new Set(papers.map((p) => p.exam_slug)).size;
+    const totalQuestions = papers.reduce((s, p) => s + p.questions.length, 0);
     return {
       totalExams,
-      totalPapers: allPapers.length,
-      totalPdfs: allPapers.filter((p) => p.pdf_url).length,
+      totalPapers: papers.length,
+      totalPdfs: papers.filter((p) => p.pdf_url && !p.pdf_url.startsWith("data:")).length,
       totalQuestions,
-      published: allPapers.filter((p) => p.status !== "draft").length,
-      drafts: allPapers.filter((p) => p.status === "draft").length,
-      attempts,
+      published: papers.filter((p) => p.status !== "draft").length,
+      drafts: papers.filter((p) => p.status === "draft").length,
     };
   }, [papers]);
 
-  const availableYears = useMemo(() => {
-    const years = [...new Set(papers.map((p) => p.year))].sort((a, b) => b - a);
-    return years;
-  }, [papers]);
+  const availableYears = useMemo(
+    () => [...new Set(papers.map((p) => p.year))].sort((a, b) => b - a),
+    [papers],
+  );
 
   const filteredPapers = useMemo(() => {
     return papers.filter((p) => {
@@ -331,11 +355,7 @@ function AdminHome() {
         )
           return false;
       }
-      if (filterExam) {
-        const cat = EXAM_CATEGORIES.find((c) => c.slug === filterExam);
-        if (cat && !cat.matchSlugs.some((s) => p.exam_slug.toLowerCase().includes(s)))
-          return false;
-      }
+      if (filterExam && p.exam_slug !== filterExam) return false;
       if (filterYear && p.year !== Number(filterYear)) return false;
       if (filterStatus) {
         const isPublished = p.status !== "draft";
@@ -348,7 +368,7 @@ function AdminHome() {
 
   const hasFilters = search || filterExam || filterYear || filterStatus;
 
-  const createDraft = () => {
+  const createDraft = async () => {
     const id = `paper_${Date.now().toString(36)}`;
     const draft: Paper = {
       id,
@@ -364,21 +384,52 @@ function AdminHome() {
       status: "draft",
       uploaded_at: Date.now(),
     };
-    upsertAdminPaper(draft);
-    navigate({ to: "/admin/$paperId", params: { paperId: id } });
+    try {
+      await upsertPaper({ data: draft });
+      navigate({ to: "/admin/$paperId", params: { paperId: id } });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not create paper");
+    }
   };
 
-  const onDelete = (p: Paper) => {
+  const onDelete = async (p: Paper) => {
     if (p.seeded) return;
     if (!confirm(`Delete "${p.title}"? This cannot be undone.`)) return;
-    deleteAdminPaper(p.id);
-    setTick((t) => t + 1);
+    try {
+      await deletePaper({ data: p.id });
+      setPapers((prev) => prev.filter((x) => x.id !== p.id));
+      toast.success("Paper deleted");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Delete failed");
+    }
   };
 
-  const togglePublish = (p: Paper) => {
+  const togglePublish = async (p: Paper) => {
     if (p.seeded) return;
-    upsertAdminPaper({ ...p, status: p.status === "published" ? "draft" : "published" });
-    setTick((t) => t + 1);
+    const publish = p.status !== "published";
+    try {
+      await togglePublishFn({ data: { id: p.id, publish } });
+      setPapers((prev) =>
+        prev.map((x) => (x.id === p.id ? { ...x, status: publish ? "published" : "draft" } : x)),
+      );
+      toast.success(publish ? "Paper published" : "Paper unpublished");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Toggle failed");
+    }
+  };
+
+  const handleSeedDemos = async () => {
+    if (!confirm("Seed the two demo papers (SSC CGL + PGCET MBA) into Supabase? This is safe to run multiple times.")) return;
+    setSeeding(true);
+    try {
+      await seedDemos({});
+      toast.success("Demo papers seeded! Reloading…");
+      await loadPapers();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Seeding failed");
+    } finally {
+      setSeeding(false);
+    }
   };
 
   return (
@@ -389,113 +440,187 @@ function AdminHome() {
           <div>
             <div className="text-xs uppercase tracking-wide text-primary font-medium mb-1">Admin Dashboard</div>
             <h1 className="text-3xl font-bold">Manage Papers</h1>
-            <p className="text-muted-foreground mt-1">
-              Organize, publish, and track all exam papers.
-            </p>
+            <p className="text-muted-foreground mt-1">Organize, publish, and track all exam papers.</p>
           </div>
           <div className="flex gap-2">
             <Button variant="outline" onClick={onLogout}>
               <LogOut className="h-4 w-4 mr-2" /> Sign out
             </Button>
-            <Button onClick={createDraft}>
+            <Button onClick={createDraft} disabled={!dbReady}>
               <Plus className="h-4 w-4 mr-2" /> New paper
             </Button>
           </div>
         </div>
 
-        {/* Stats */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 mb-10">
-          <StatCard icon={BookOpen} label="Total Exams" value={stats.totalExams} color="text-blue-500" />
-          <StatCard icon={FileText} label="Total Papers" value={stats.totalPapers} color="text-purple-500" />
-          <StatCard icon={HelpCircle} label="Questions Extracted" value={stats.totalQuestions} color="text-green-600" />
-          <StatCard icon={BarChart2} label="Test Attempts" value={stats.attempts} color="text-orange-500" />
-          <StatCard icon={FileText} label="Published" value={stats.published} color="text-green-600" />
-          <StatCard icon={FileText} label="Drafts" value={stats.drafts} color="text-amber-500" />
-          <StatCard icon={Download} label="PDFs Uploaded" value={stats.totalPdfs} color="text-sky-500" />
-          <StatCard icon={Users} label="Total Users" value="—" color="text-rose-500" />
-        </div>
-
-        {/* Search & Filters */}
-        <div className="flex flex-wrap gap-3 mb-6 items-center">
-          <div className="relative flex-1 min-w-48">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input
-              placeholder="Search by title, code, subject…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="pl-9"
-            />
+        {/* DB not ready banner */}
+        {dbReady === false && (
+          <div className="rounded-xl border border-amber-300 bg-amber-50 p-6 mb-8">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="h-5 w-5 text-amber-600 mt-0.5 shrink-0" />
+              <div className="flex-1">
+                <h2 className="font-semibold text-amber-900 mb-1">Database not set up yet</h2>
+                <p className="text-sm text-amber-800 mb-3">
+                  The Supabase tables don't exist yet. Run the schema SQL in your{" "}
+                  <a
+                    href="https://supabase.com/dashboard"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="underline font-medium"
+                  >
+                    Supabase SQL editor
+                  </a>{" "}
+                  to get started.
+                </p>
+                <details className="text-xs">
+                  <summary className="cursor-pointer font-medium text-amber-800 mb-2">
+                    Show schema SQL to run →
+                  </summary>
+                  <p className="text-amber-700 mb-2">
+                    Copy the contents of <code className="bg-amber-100 px-1 rounded">supabase/schema.sql</code>{" "}
+                    from this project and paste it into the Supabase SQL editor, then reload this page.
+                  </p>
+                </details>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="border-amber-400 text-amber-800 hover:bg-amber-100"
+                  onClick={() => isDbReady().then((r) => { if (r) { setDbReady(true); loadPapers(); } else toast.error("Tables still not found — run schema.sql first"); })}
+                >
+                  <Database className="h-4 w-4 mr-2" /> Check again
+                </Button>
+              </div>
+            </div>
           </div>
-          <select
-            className="h-9 rounded-md border border-input bg-background px-3 text-sm"
-            value={filterExam}
-            onChange={(e) => setFilterExam(e.target.value)}
-          >
-            <option value="">All Exams</option>
-            {EXAM_CATEGORIES.map((c) => (
-              <option key={c.slug} value={c.slug}>{c.name}</option>
-            ))}
-          </select>
-          <select
-            className="h-9 rounded-md border border-input bg-background px-3 text-sm"
-            value={filterYear}
-            onChange={(e) => setFilterYear(e.target.value)}
-          >
-            <option value="">All Years</option>
-            {availableYears.map((y) => (
-              <option key={y} value={y}>{y}</option>
-            ))}
-          </select>
-          <select
-            className="h-9 rounded-md border border-input bg-background px-3 text-sm"
-            value={filterStatus}
-            onChange={(e) => setFilterStatus(e.target.value)}
-          >
-            <option value="">All Status</option>
-            <option value="published">Published</option>
-            <option value="draft">Draft</option>
-          </select>
-          {hasFilters && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setSearch("");
-                setFilterExam("");
-                setFilterYear("");
-                setFilterStatus("");
-              }}
-              className="text-muted-foreground"
-            >
-              <X className="h-4 w-4 mr-1" /> Clear
-            </Button>
-          )}
-        </div>
+        )}
 
-        {/* Paper tree / filtered list */}
-        {hasFilters ? (
-          <div>
-            <p className="text-sm text-muted-foreground mb-3">
-              {filteredPapers.length} result{filteredPapers.length !== 1 ? "s" : ""}
-            </p>
-            {filteredPapers.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-border p-12 text-center text-muted-foreground">
-                No papers match your filters.
+        {/* DB ready — seed demo banner (shown when DB is ready but no papers exist) */}
+        {dbReady === true && papers.length === 0 && !loading && (
+          <div className="rounded-xl border border-border bg-muted/30 p-6 mb-8">
+            <div className="flex items-start gap-3">
+              <Sparkles className="h-5 w-5 text-primary mt-0.5 shrink-0" />
+              <div>
+                <h2 className="font-semibold mb-1">No papers yet</h2>
+                <p className="text-sm text-muted-foreground mb-3">
+                  Seed the two built-in demo papers (SSC CGL 2023 + PGCET MBA 2025) to get started,
+                  or click <strong>New paper</strong> to add your own.
+                </p>
+                <Button size="sm" onClick={handleSeedDemos} disabled={seeding}>
+                  {seeding ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Sparkles className="h-4 w-4 mr-2" />}
+                  Seed demo papers
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Stats */}
+        {dbReady && (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 mb-10">
+            <StatCard icon={BookOpen} label="Total Exams" value={stats.totalExams} color="text-blue-500" />
+            <StatCard icon={FileText} label="Total Papers" value={stats.totalPapers} color="text-purple-500" />
+            <StatCard icon={HelpCircle} label="Questions Extracted" value={stats.totalQuestions} color="text-green-600" />
+            <StatCard icon={FileText} label="Published" value={stats.published} color="text-green-600" />
+            <StatCard icon={FileText} label="Drafts" value={stats.drafts} color="text-amber-500" />
+            <StatCard icon={Download} label="PDFs Linked" value={stats.totalPdfs} color="text-sky-500" />
+            <StatCard icon={BarChart2} label="Attempts" value="—" color="text-orange-500" />
+            <StatCard icon={Users} label="Total Users" value="—" color="text-rose-500" />
+          </div>
+        )}
+
+        {loading && (
+          <div className="flex items-center gap-3 text-muted-foreground py-12 justify-center">
+            <Loader2 className="h-5 w-5 animate-spin" />
+            Loading papers from Supabase…
+          </div>
+        )}
+
+        {!loading && dbReady && papers.length > 0 && (
+          <>
+            {/* Seed demo button (always available at top when papers exist) */}
+            <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
+              {/* Search & Filters */}
+              <div className="flex flex-wrap gap-3 flex-1 items-center">
+                <div className="relative flex-1 min-w-48">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                  <Input
+                    placeholder="Search by title, code, subject…"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    className="pl-9"
+                  />
+                </div>
+                <select
+                  className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                  value={filterExam}
+                  onChange={(e) => setFilterExam(e.target.value)}
+                >
+                  <option value="">All Exams</option>
+                  {EXAM_CATEGORIES.map((c) => (
+                    <option key={c.slug} value={c.slug}>{c.name}</option>
+                  ))}
+                </select>
+                <select
+                  className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                  value={filterYear}
+                  onChange={(e) => setFilterYear(e.target.value)}
+                >
+                  <option value="">All Years</option>
+                  {availableYears.map((y) => (
+                    <option key={y} value={y}>{y}</option>
+                  ))}
+                </select>
+                <select
+                  className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                  value={filterStatus}
+                  onChange={(e) => setFilterStatus(e.target.value)}
+                >
+                  <option value="">All Status</option>
+                  <option value="published">Published</option>
+                  <option value="draft">Draft</option>
+                </select>
+                {hasFilters && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => { setSearch(""); setFilterExam(""); setFilterYear(""); setFilterStatus(""); }}
+                    className="text-muted-foreground"
+                  >
+                    <X className="h-4 w-4 mr-1" /> Clear
+                  </Button>
+                )}
+              </div>
+              <Button size="sm" variant="outline" onClick={handleSeedDemos} disabled={seeding}>
+                {seeding ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Sparkles className="h-4 w-4 mr-2" />}
+                Seed demos
+              </Button>
+            </div>
+
+            {/* Paper tree / filtered list */}
+            {hasFilters ? (
+              <div>
+                <p className="text-sm text-muted-foreground mb-3">
+                  {filteredPapers.length} result{filteredPapers.length !== 1 ? "s" : ""}
+                </p>
+                {filteredPapers.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-border p-12 text-center text-muted-foreground">
+                    No papers match your filters.
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {filteredPapers.map((p) => (
+                      <PaperRow key={p.id} paper={p} onDelete={onDelete} onTogglePublish={togglePublish} />
+                    ))}
+                  </div>
+                )}
               </div>
             ) : (
-              <div className="space-y-2">
-                {filteredPapers.map((p) => (
-                  <PaperRow key={p.id} paper={p} onDelete={onDelete} onTogglePublish={togglePublish} />
-                ))}
-              </div>
+              <ExamTree papers={papers} onDelete={onDelete} onTogglePublish={togglePublish} />
             )}
-          </div>
-        ) : (
-          <ExamTree papers={papers} onDelete={onDelete} onTogglePublish={togglePublish} />
+          </>
         )}
 
         <p className="mt-8 text-xs text-muted-foreground">
-          Papers created here are stored locally in this browser. Seeded sample papers are read-only.
+          Papers are stored in Supabase. Seeded sample papers are read-only.
         </p>
       </main>
       <SiteFooter />

@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { getPublishedPapers, type Paper } from "@/lib/papers-data";
+import { type Paper } from "@/lib/papers-data";
+import { fetchPublishedPapers } from "@/lib/db";
 import { PageLayout } from "@/components/page-layout";
 import { PaperCard } from "@/components/paper-card";
 import { useEffect, useState } from "react";
@@ -8,9 +9,8 @@ export const Route = createFileRoute("/papers")({
   head: () => ({
     meta: [
       { title: "Sample Papers — Paper2Test" },
-      { name: "description", content: "Browse all seeded previous-year sample papers available as PDF and as digital online tests." },
+      { name: "description", content: "Browse all previous-year sample papers available as PDF and as digital online tests." },
       { property: "og:title", content: "Sample Papers — Paper2Test" },
-      { property: "og:description", content: "Seeded previous-year papers available as digital MCQ tests." },
     ],
   }),
   component: PapersList,
@@ -18,7 +18,15 @@ export const Route = createFileRoute("/papers")({
 
 function PapersList() {
   const [papers, setPapers] = useState<Paper[]>([]);
-  useEffect(() => setPapers(getPublishedPapers()), []);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let alive = true;
+    fetchPublishedPapers().then((data) => {
+      if (alive) { setPapers(data); setLoading(false); }
+    });
+    return () => { alive = false; };
+  }, []);
 
   return (
     <PageLayout>
@@ -27,7 +35,9 @@ function PapersList() {
         <p className="text-muted-foreground mb-8">
           Real previous-year papers, digitized into online tests with instant review.
         </p>
-        {papers.length === 0 ? (
+        {loading ? (
+          <p className="text-muted-foreground text-sm">Loading papers…</p>
+        ) : papers.length === 0 ? (
           <div className="rounded-xl border border-dashed border-border p-12 text-center text-muted-foreground">
             No sample papers available yet. Please check back soon.
           </div>
